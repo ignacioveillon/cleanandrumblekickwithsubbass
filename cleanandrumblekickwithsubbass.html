@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Deep Kick with Rumble + Sub Bass - Tone.js</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+</head>
+<body style="font-family: sans-serif; background:#111; color:#eee; text-align:center; padding:2em;">
+  <h1>Deep Kick with Rumble + Sub Bass</h1>
+
+  <div style="display:flex; justify-content:center; gap:1em; flex-wrap:wrap; margin-bottom:1.5em;">
+    <button id="playCleanKickOnly">Play Clean Kick</button>
+    <button id="playSubBass">Play Sub Bass</button>
+    <button id="playCleanKick">Play Clean Kick and Sub Bass</button>
+    <button id="playRumbleKick">Play Rumble Kick and Sub Bass</button>
+    <button id="startLoop">Start Loop (Both)</button>
+    <button id="stopLoop">Stop Loop (Both)</button>
+  </div>
+
+  <div style="margin-top:2em;">
+    <!-- Pitch ramp slider -->
+    <label for="rampTime">Pitch Ramp Time (sec):</label><br>
+    <input type="range" id="rampTime" min="0.000" max="0.125" step="0.001" value="0.063">
+    <span id="rampValue">0.063</span>
+  </div>
+
+  <script>
+    // Frequencies
+    const F1 = 43.65; // Hz fundamental
+    const F4 = F1 * 4; // Starting pitch
+
+    // Rumble reverb
+    const reverb = new Tone.Reverb({
+      decay: 6,
+      preDelay: 0.03,
+      wet: 0.9
+    }).toDestination();
+
+    // Keep a little dry rumble
+    const rumbleMix = new Tone.Gain(0.1).toDestination();
+
+    // Pitch ramp slider
+    const rampSlider = document.getElementById("rampTime");
+    const rampValueDisplay = document.getElementById("rampValue");
+    let rampTime = parseFloat(rampSlider.value);
+
+    rampSlider.addEventListener("input", () => {
+      rampTime = parseFloat(rampSlider.value);
+      rampValueDisplay.textContent = rampTime.toFixed(3);
+    });
+
+    // -------------------------------
+    // SUB BASS (clean version)
+    // -------------------------------
+    function triggerSubBass(time) {
+      const now = time || Tone.now();
+
+      const oscSub = new Tone.Oscillator({
+        type: "sine",
+        frequency: F1,
+        phase: 0,
+        volume: -3
+      });
+
+      const ampSub = new Tone.Gain(1).toDestination();
+      oscSub.connect(ampSub);
+
+      // exponential decay 0.5s
+      ampSub.gain.setValueAtTime(1, now);
+      ampSub.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
+
+      oscSub.start(now);
+      oscSub.stop(now + 0.5);
+    }
+
+    // -------------------------------
+    // SUB BASS for RUMBLE (goes into reverb)
+    // -------------------------------
+    function triggerRumbleSubBass(time) {
+      const now = time || Tone.now();
+
+      const oscSub = new Tone.Oscillator({
+        type: "sine",
+        frequency: F1,
+        phase: 0,
+        volume: -3
+      });
+
+      const ampSub = new Tone.Gain(1);
+      oscSub.connect(ampSub);
+      ampSub.connect(rumbleMix); // tiny dry
+      ampSub.connect(reverb);    // reverb tail
+
+      // exponential decay 0.5s
+      ampSub.gain.setValueAtTime(1, now);
+      ampSub.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
+
+      oscSub.start(now);
+      oscSub.stop(now + 0.5);
+    }
+
+    // -------------------------------
+    // CLEAN KICK (without sub)
+    // -------------------------------
+    function triggerCleanKickOnly(time) {
+      const now = time || Tone.now();
+
+      const oscMain = new Tone.Oscillator({
+        type: "sine",
+        frequency: F4,
+        phase: 0,
+        volume: -6
+      });
+
+      const ampMain = new Tone.Gain(1).toDestination();
+      oscMain.connect(ampMain);
+
+      // pitch ramp
+      oscMain.frequency.setValueAtTime(F4, now);
+      oscMain.frequency.exponentialRampToValueAtTime(F1, now + rampTime);
+
+      // amplitude envelope
+      ampMain.gain.setValueAtTime(1, now);
+      ampMain.gain.exponentialRampToValueAtTime(0.0001, now + 0.125);
+
+      oscMain.start(now);
+      oscMain.stop(now + 0.25);
+    }
+
+    // -------------------------------
+    // CLEAN KICK + SUB BASS
+    // -------------------------------
+    function triggerCleanKick(time) {
+      triggerCleanKickOnly(time);
+      triggerSubBass(time || Tone.now());
+    }
+
+    // -------------------------------
+    // RUMBLE KICK
+    // -------------------------------
+    function triggerRumbleKick(time) {
+      const now = time || Tone.now();
+
+      const oscRumble = new Tone.Oscillator({
+        type: "sine",
+        frequency: F4,
+        phase: 0,
+        volume: -10
+      });
+
+      const ampRumble = new Tone.Gain(1);
+      oscRumble.connect(ampRumble);
+      ampRumble.connect(rumbleMix); // tiny dry
+      ampRumble.connect(reverb);    // main reverb tail
+
+      // pitch ramp
+      oscRumble.frequency.setValueAtTime(F4, now);
+      oscRumble.frequency.exponentialRampToValueAtTime(F1, now + rampTime);
+
+      // amplitude envelope
+      ampRumble.gain.setValueAtTime(1, now);
+      ampRumble.gain.exponentialRampToValueAtTime(0.0001, now + 0.063);
+
+      oscRumble.start(now);
+      oscRumble.stop(now + 0.25);
+
+      // also trigger Sub Bass (rumble version, goes into reverb)
+      triggerRumbleSubBass(now);
+    }
+
+    // -------------------------------
+    // BOTH KICKS (for loop)
+    // -------------------------------
+    function triggerKick(time) {
+      triggerCleanKick(time);
+      triggerRumbleKick(time);
+    }
+
+    // Buttons
+    document.getElementById("playCleanKickOnly").addEventListener("click", async () => {
+      await Tone.start();
+      triggerCleanKickOnly();
+    });
+
+    document.getElementById("playSubBass").addEventListener("click", async () => {
+      await Tone.start();
+      triggerSubBass();
+    });
+
+    document.getElementById("playCleanKick").addEventListener("click", async () => {
+      await Tone.start();
+      triggerCleanKick();
+    });
+
+    document.getElementById("playRumbleKick").addEventListener("click", async () => {
+      await Tone.start();
+      triggerRumbleKick();
+    });
+
+    // Loop (plays both kicks + sub basses)
+    const loop = new Tone.Loop((time) => {
+      triggerKick(time);
+    }, 0.5);
+
+    document.getElementById("startLoop").addEventListener("click", async () => {
+      await Tone.start();
+      loop.start(0);
+      Tone.Transport.start();
+    });
+
+    document.getElementById("stopLoop").addEventListener("click", () => {
+      loop.stop(0);
+      Tone.Transport.stop();
+      Tone.Transport.position = 0;
+    });
+  </script>
+</body>
+</html>
